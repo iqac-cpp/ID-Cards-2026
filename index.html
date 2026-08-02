@@ -161,6 +161,102 @@
       display: none;
     }
 
+    .crop-modal {
+      position: fixed;
+      inset: 0;
+      background: rgba(15,23,42,.66);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 14px;
+      z-index: 10001;
+      backdrop-filter: blur(2px);
+    }
+
+    .crop-modal.active {
+      display: flex;
+    }
+
+    .crop-card {
+      width: min(540px, 100%);
+      max-height: 94vh;
+      overflow: auto;
+      background: white;
+      border-radius: 24px;
+      box-shadow: 0 24px 70px rgba(15,23,42,.30);
+      border: 1px solid #d8e3ef;
+    }
+
+    .crop-header {
+      padding: 18px 20px;
+      background: linear-gradient(135deg,var(--blue),var(--blue2));
+      color: white;
+    }
+
+    .crop-header h3 {
+      margin: 0;
+      font-size: 1.18rem;
+      line-height: 1.25;
+    }
+
+    .crop-header p {
+      margin: 6px 0 0;
+      font-weight: 700;
+      opacity: .94;
+      font-size: .92rem;
+    }
+
+    .crop-body {
+      padding: 18px 20px 20px;
+    }
+
+    .crop-canvas-wrap {
+      width: 100%;
+      display: flex;
+      justify-content: center;
+      background: #f8fbff;
+      border: 2px dashed #b9c8d9;
+      border-radius: 18px;
+      padding: 12px;
+      touch-action: none;
+    }
+
+    #cropCanvas {
+      width: min(360px, 100%);
+      aspect-ratio: 3 / 4;
+      background: white;
+      border-radius: 14px;
+      border: 1px solid #d8e3ef;
+      display: block;
+      touch-action: none;
+      cursor: move;
+    }
+
+    .crop-controls {
+      margin-top: 14px;
+    }
+
+    .crop-controls label {
+      margin-bottom: 8px;
+    }
+
+    #cropZoom {
+      width: 100%;
+      min-height: auto;
+      padding: 0;
+    }
+
+    .crop-actions {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 12px;
+      margin-top: 16px;
+    }
+
+    .photo-actions {
+      margin-top: 10px;
+    }
+
     .signature-wrap {
       background: white;
       border: 2px dashed #b9c8d9;
@@ -608,13 +704,13 @@
           <label for="group">Group <span class="required">*</span></label>
           <select id="group" required>
             <option value="">Select Group</option>
-            <option value="B.Sc Political Science (Major)">B.Sc Political Science (Major)</option>
-            <option value="B.Com Computer Applications (Major)">B.Com Computer Applications (Major)</option>
-            <option value="B.Sc Mathematics (Major)">B.Sc Mathematics (Major)</option>
-            <option value="B.Sc Physics (Major)">B.Sc Physics (Major)</option>
-            <option value="B.Sc Chemistry (Major)">B.Sc Chemistry (Major)</option>
-            <option value="B.Sc Computer Science (Major)">B.Sc Computer Science (Major)</option>
-            <option value="B.Sc Zoology (Major)">B.Sc Zoology (Major)</option>
+            <option value="B.Sc Political Science ( Major)">B.Sc Political Science ( Major)</option>
+            <option value="B.Sc Computer Applications ( Major )">B.Sc Computer Applications ( Major )</option>
+            <option value="B.Sc Mathematics ( Major )">B.Sc Mathematics ( Major )</option>
+            <option value="B.Sc Physics ( Major )">B.Sc Physics ( Major )</option>
+            <option value="B.Sc Chemistry ( Major )">B.Sc Chemistry ( Major )</option>
+            <option value="B.Sc Computer Science ( Major )">B.Sc Computer Science ( Major )</option>
+            <option value="B.Sc Zoology ( Major)">B.Sc Zoology ( Major)</option>
           </select>
         </div>
 
@@ -677,6 +773,9 @@
           <input type="file" id="photo" accept="image/*" required>
           <div class="hint">Upload a clear JPG or PNG photo. Mobile photos will be compressed automatically.</div>
           <img id="photoPreview" class="preview" alt="Photo Preview">
+          <div class="photo-actions">
+            <button type="button" id="cropAgainBtn" class="btn btn-secondary hidden">Crop Photo Again</button>
+          </div>
         </div>
       </div>
 
@@ -711,6 +810,32 @@
       </div>
     </form>
   </main>
+
+  <div id="photoCropModal" class="crop-modal" role="dialog" aria-modal="true">
+    <div class="crop-card">
+      <div class="crop-header">
+        <h3>Crop Student Photo</h3>
+        <p>Move and zoom the photo. The visible frame will be used on the ID card.</p>
+      </div>
+
+      <div class="crop-body">
+        <div class="crop-canvas-wrap">
+          <canvas id="cropCanvas" width="360" height="480"></canvas>
+        </div>
+
+        <div class="crop-controls">
+          <label for="cropZoom">Zoom Photo</label>
+          <input type="range" id="cropZoom" min="1" max="3" step="0.01" value="1">
+          <div class="hint">Drag the photo inside the frame to adjust position.</div>
+        </div>
+
+        <div class="crop-actions">
+          <button type="button" id="cancelCropBtn" class="btn btn-danger-outline">Cancel</button>
+          <button type="button" id="useCropBtn" class="btn btn-success">Use Cropped Photo</button>
+        </div>
+      </div>
+    </div>
+  </div>
 
   <div id="successModal" class="success-modal" role="dialog" aria-modal="true">
     <div class="success-modal-card">
@@ -763,6 +888,14 @@
 
     const photoInput = document.getElementById('photo');
     const photoPreview = document.getElementById('photoPreview');
+    const cropAgainBtn = document.getElementById('cropAgainBtn');
+
+    const photoCropModal = document.getElementById('photoCropModal');
+    const cropCanvas = document.getElementById('cropCanvas');
+    const cropCtx = cropCanvas.getContext('2d');
+    const cropZoom = document.getElementById('cropZoom');
+    const cancelCropBtn = document.getElementById('cancelCropBtn');
+    const useCropBtn = document.getElementById('useCropBtn');
 
     const canvas = document.getElementById('signatureCanvas');
     const ctx = canvas.getContext('2d');
@@ -787,15 +920,26 @@
     let longWaitTimer = null;
     let hardTimeoutTimer = null;
 
+    let originalPhotoFile = null;
+    let croppedPhotoBase64 = '';
+    let cropImage = new Image();
+    let cropMinScale = 1;
+    let cropScale = 1;
+    let cropOffsetX = 0;
+    let cropOffsetY = 0;
+    let cropDragging = false;
+    let cropLastX = 0;
+    let cropLastY = 0;
+
     const allowedGroups = [
-    'B.Sc Political Science (Major)',
-    'B.Com Computer Applications (Major)',
-    'B.Sc Mathematics (Major)',
-    'B.Sc Physics (Major)',
-    'B.Sc Chemistry (Major)',
-    'B.Sc Computer Science (Major)',
-    'B.Sc Zoology (Major)'
-  ];
+      'B.Sc Political Science ( Major)',
+      'B.Sc Computer Applications ( Major )',
+      'B.Sc Mathematics ( Major )',
+      'B.Sc Physics ( Major )',
+      'B.Sc Chemistry ( Major )',
+      'B.Sc Computer Science ( Major )',
+      'B.Sc Zoology ( Major)'
+    ];
 
     /*********************************
      * STRICT INPUT CLEANING
@@ -945,38 +1089,194 @@
     }
 
     /*********************************
-     * PHOTO PREVIEW AND COMPRESSION
+     * PHOTO CROP, PREVIEW AND COMPRESSION
      *********************************/
     photoInput.addEventListener('change', function () {
       const file = photoInput.files[0];
 
+      croppedPhotoBase64 = '';
+      cropAgainBtn.classList.add('hidden');
+      photoPreview.removeAttribute('src');
+      photoPreview.style.display = 'none';
+
       if (!file) {
-        photoPreview.style.display = 'none';
+        originalPhotoFile = null;
         return;
       }
 
       if (!file.type || file.type.indexOf('image/') !== 0) {
         showStatus('Please upload a valid image file.', 'error');
         photoInput.value = '';
-        photoPreview.style.display = 'none';
+        originalPhotoFile = null;
         return;
       }
 
       if (file.size > 8 * 1024 * 1024) {
-        showStatus('Please upload a photo below 8 MB. It will be compressed automatically.', 'error');
+        showStatus('Please upload a photo below 8 MB. It will be cropped and compressed automatically.', 'error');
         photoInput.value = '';
-        photoPreview.style.display = 'none';
+        originalPhotoFile = null;
         return;
       }
 
-      compressImageFile(file, 250, 320, 0.7)
-        .then(function (previewBase64) {
-          photoPreview.src = previewBase64;
-          photoPreview.style.display = 'block';
-        })
-        .catch(function () {
-          photoPreview.style.display = 'none';
-        });
+      originalPhotoFile = file;
+      openPhotoCropModal(file);
+    });
+
+    cropAgainBtn.addEventListener('click', function () {
+      if (originalPhotoFile) {
+        openPhotoCropModal(originalPhotoFile);
+      } else {
+        photoInput.click();
+      }
+    });
+
+    function openPhotoCropModal(file) {
+      const reader = new FileReader();
+
+      reader.onload = function (event) {
+        cropImage = new Image();
+
+        cropImage.onload = function () {
+          cropOffsetX = 0;
+          cropOffsetY = 0;
+          cropZoom.value = '1';
+          calculateCropScale();
+          drawCropCanvas();
+          photoCropModal.classList.add('active');
+        };
+
+        cropImage.onerror = function () {
+          showStatus('Could not read image. Please upload JPG or PNG photo.', 'error');
+          photoInput.value = '';
+          originalPhotoFile = null;
+        };
+
+        cropImage.src = event.target.result;
+      };
+
+      reader.onerror = function () {
+        showStatus('Could not read file. Please select the photo again.', 'error');
+        photoInput.value = '';
+        originalPhotoFile = null;
+      };
+
+      reader.readAsDataURL(file);
+    }
+
+    function calculateCropScale() {
+      if (!cropImage.width || !cropImage.height) return;
+
+      cropMinScale = Math.max(
+        cropCanvas.width / cropImage.width,
+        cropCanvas.height / cropImage.height
+      );
+
+      cropScale = cropMinScale * Number(cropZoom.value || 1);
+      clampCropOffset();
+    }
+
+    function clampCropOffset() {
+      const drawWidth = cropImage.width * cropScale;
+      const drawHeight = cropImage.height * cropScale;
+
+      const maxOffsetX = Math.max(0, (drawWidth - cropCanvas.width) / 2);
+      const maxOffsetY = Math.max(0, (drawHeight - cropCanvas.height) / 2);
+
+      cropOffsetX = Math.min(maxOffsetX, Math.max(-maxOffsetX, cropOffsetX));
+      cropOffsetY = Math.min(maxOffsetY, Math.max(-maxOffsetY, cropOffsetY));
+    }
+
+    function drawCropCanvas() {
+      if (!cropImage || !cropImage.width) return;
+
+      cropScale = cropMinScale * Number(cropZoom.value || 1);
+      clampCropOffset();
+
+      const drawWidth = cropImage.width * cropScale;
+      const drawHeight = cropImage.height * cropScale;
+      const drawX = (cropCanvas.width - drawWidth) / 2 + cropOffsetX;
+      const drawY = (cropCanvas.height - drawHeight) / 2 + cropOffsetY;
+
+      cropCtx.clearRect(0, 0, cropCanvas.width, cropCanvas.height);
+      cropCtx.fillStyle = '#ffffff';
+      cropCtx.fillRect(0, 0, cropCanvas.width, cropCanvas.height);
+      cropCtx.imageSmoothingEnabled = true;
+      cropCtx.imageSmoothingQuality = 'high';
+      cropCtx.drawImage(cropImage, drawX, drawY, drawWidth, drawHeight);
+
+      cropCtx.strokeStyle = 'rgba(23, 74, 120, .95)';
+      cropCtx.lineWidth = 4;
+      cropCtx.strokeRect(2, 2, cropCanvas.width - 4, cropCanvas.height - 4);
+    }
+
+    function cropPointerPoint(event) {
+      const rect = cropCanvas.getBoundingClientRect();
+      return {
+        x: (event.clientX - rect.left) * cropCanvas.width / rect.width,
+        y: (event.clientY - rect.top) * cropCanvas.height / rect.height
+      };
+    }
+
+    cropCanvas.addEventListener('pointerdown', function (event) {
+      event.preventDefault();
+      cropDragging = true;
+      cropCanvas.setPointerCapture(event.pointerId);
+      const p = cropPointerPoint(event);
+      cropLastX = p.x;
+      cropLastY = p.y;
+    });
+
+    cropCanvas.addEventListener('pointermove', function (event) {
+      if (!cropDragging) return;
+
+      event.preventDefault();
+      const p = cropPointerPoint(event);
+
+      cropOffsetX += p.x - cropLastX;
+      cropOffsetY += p.y - cropLastY;
+
+      cropLastX = p.x;
+      cropLastY = p.y;
+
+      drawCropCanvas();
+    });
+
+    cropCanvas.addEventListener('pointerup', function (event) {
+      cropDragging = false;
+      try {
+        cropCanvas.releasePointerCapture(event.pointerId);
+      } catch (err) {}
+    });
+
+    cropCanvas.addEventListener('pointercancel', function () {
+      cropDragging = false;
+    });
+
+    cropZoom.addEventListener('input', drawCropCanvas);
+
+    useCropBtn.addEventListener('click', function () {
+      croppedPhotoBase64 = cropCanvas.toDataURL('image/jpeg', 0.82);
+
+      photoPreview.src = croppedPhotoBase64;
+      photoPreview.style.display = 'block';
+
+      cropAgainBtn.classList.remove('hidden');
+      photoCropModal.classList.remove('active');
+
+      hideStatus();
+      showStatus('Photo cropped successfully. You can continue with the form.', 'success');
+    });
+
+    cancelCropBtn.addEventListener('click', function () {
+      photoCropModal.classList.remove('active');
+
+      if (!croppedPhotoBase64) {
+        photoInput.value = '';
+        originalPhotoFile = null;
+        photoPreview.removeAttribute('src');
+        photoPreview.style.display = 'none';
+        cropAgainBtn.classList.add('hidden');
+      }
     });
 
     function compressImageFile(file, maxWidth, maxHeight, quality) {
@@ -1286,8 +1586,11 @@
       document.getElementById('year').value = '2026-27';
 
       photoInput.value = '';
+      originalPhotoFile = null;
+      croppedPhotoBase64 = '';
       photoPreview.removeAttribute('src');
       photoPreview.style.display = 'none';
+      cropAgainBtn.classList.add('hidden');
 
       hiddenPayload.innerHTML = '';
 
@@ -1403,6 +1706,12 @@
         return;
       }
 
+      if (!croppedPhotoBase64) {
+        showStatus('Please crop and confirm the student photo before submitting.', 'error');
+        openPhotoCropModal(photoFile);
+        return;
+      }
+
       if (!signed) {
         showStatus('Please sign inside the signature box.', 'error');
         return;
@@ -1418,7 +1727,7 @@
       submitBtn.textContent = 'Generating ID Card...';
       showStatus('Submitting details and generating ID card. Please wait. Do not close this page.', 'success');
 
-      compressImageFile(photoFile, 500, 650, 0.75)
+      Promise.resolve(croppedPhotoBase64)
         .then(function (compressedPhotoBase64) {
           const payload = {
             name: document.getElementById('name').value.trim(),
@@ -1473,7 +1782,7 @@
         })
         .catch(function () {
           resetSubmitState();
-          showStatus('Photo processing failed. Please upload a clear JPG or PNG photo.', 'error');
+          showStatus('Photo processing failed. Please crop the photo again or upload a clear JPG/PNG photo.', 'error');
         });
     });
 
