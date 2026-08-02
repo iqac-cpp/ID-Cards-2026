@@ -716,10 +716,10 @@
     <div class="success-modal-card">
       <div class="success-modal-header">
         <div class="success-modal-icon">✓</div>
-        <h2>ID Card Generated Successfully</h2>
+        <h2>ID Card Details Submitted Successfully</h2>
       </div>
       <div class="success-modal-body">
-        <p id="successModalMessage">ID card details were submitted successfully and sent to the student email.</p>
+        <p id="successModalMessage">ID card details submitted successfully. The ID card PDF and PNG files will be sent to the student email soon.</p>
         <div id="successModalLink" class="success-modal-link"></div>
         <button id="successModalCloseBtn" type="button" class="modal-close-btn">Close</button>
       </div>
@@ -1257,7 +1257,7 @@
      *********************************/
     function openSuccessModal(message, verificationUrl) {
       successModalMessage.textContent =
-        message || 'ID card details were submitted successfully and sent to the student email.';
+        message || 'ID card details submitted successfully. The ID card PDF and PNG files will be sent to the student email soon.';
 
       if (verificationUrl) {
         successModalLink.classList.add('active');
@@ -1365,11 +1365,11 @@
         clearStudentFormDetails();
 
         openSuccessModal(
-          'ID card details were submitted successfully. The ID card PDF and PNG files have been sent to the student email.',
-          data.verificationUrl
+          'ID card details submitted successfully. The ID card PDF and PNG files will be sent to the student email soon.',
+          ''
         );
 
-        showStatus('Success. ID card PDF and PNG files have been emailed.', 'success');
+        showStatus('Success. Details submitted. ID card will be emailed soon.', 'success');
         window.scrollTo({ top: 0, behavior: 'smooth' });
       } else {
         showStatus('Error: ' + (data.message || 'Submission failed.'), 'error');
@@ -1416,7 +1416,7 @@
       completed = false;
       submitBtn.disabled = true;
       submitBtn.textContent = 'Generating ID Card...';
-      showStatus('Submitting details and generating ID card. Please wait. Do not close this page.', 'success');
+      showStatus('Submitting details. Please wait...', 'success');
 
       compressImageFile(photoFile, 480, 620, 0.72)
         .then(function (compressedPhotoBase64) {
@@ -1439,27 +1439,25 @@
 
           setHiddenPayload(payload);
 
-          longWaitTimer = setTimeout(function () {
-            if (!completed) {
-              showStatus(
-                'Still generating ID card. Please wait. Do not close this page or switch apps.',
-                'success'
-              );
-            }
-          }, 45000);
-
-          hardTimeoutTimer = setTimeout(function () {
-            if (!completed) {
-              // Do not show a false success popup and do not clear the form.
-              // Some PDF/PNG exports take longer. The real success popup appears only after Apps Script confirms email was sent.
-              showStatus(
-                'ID card generation is taking longer than usual. Please keep this page open. The success popup will appear only after the email is sent.',
-                'success'
-              );
-            }
-          }, 300000);
-
           form.submit();
+
+          // Show immediate confirmation to the student.
+          // The backend continues generating and emailing the ID card.
+          setTimeout(function () {
+            if (!completed) {
+              completed = true;
+              resetSubmitState();
+
+              clearStudentFormDetails();
+
+              openSuccessModal(
+                'ID card details submitted successfully. The ID card PDF and PNG files will be sent to the student email soon.',
+                ''
+              );
+
+              window.scrollTo({ top: 0, behavior: 'smooth' });
+            }
+          }, 700);
         })
         .catch(function () {
           resetSubmitState();
