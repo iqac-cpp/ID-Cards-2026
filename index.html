@@ -626,7 +626,7 @@
 
         <div class="field">
           <label for="year">Academic Year <span class="required">*</span></label>
-          <input type="text" id="year" value="2026-27" readonly required>
+          <input type="text" id="year" value="2025-26" readonly required>
           <div class="hint">Academic year is fixed for this batch.</div>
         </div>
 
@@ -887,8 +887,8 @@
         errors.push('Contact Number must be exactly 10 digits and start with 6, 7, 8, or 9.');
       }
 
-      if (year !== '2026-27') {
-        errors.push('Academic Year must be 2026-27.');
+      if (year !== '2025-26') {
+        errors.push('Academic Year must be 2025-26.');
       }
 
       if (!/^[A-Za-z.\s]{2,80}$/.test(father)) {
@@ -1283,7 +1283,7 @@
     function clearStudentFormDetails() {
       form.reset();
 
-      document.getElementById('year').value = '2026-27';
+      document.getElementById('year').value = '2025-26';
 
       photoInput.value = '';
       photoPreview.removeAttribute('src');
