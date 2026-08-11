@@ -787,6 +787,7 @@
     let longWaitTimer = null;
     let secondWaitTimer = null;
     let hardTimeoutTimer = null;
+    let clearFormAfterSuccessClose = false;
 
     const allowedGroups = [
     'B.Sc Political Science (Major)',
@@ -1278,6 +1279,12 @@
 
     function closeSuccessModal() {
       successModal.classList.remove('active');
+
+      if (clearFormAfterSuccessClose) {
+        clearFormAfterSuccessClose = false;
+        clearStudentFormDetails();
+      }
+
       window.scrollTo({ top: 0, behavior: 'smooth' });
     }
 
@@ -1361,22 +1368,16 @@
         return;
       }
 
-      if (completed) return;
+      // If the immediate success popup is already shown, do not change the UI.
+      // The backend may finish later after creating PDF/PNG and sending email.
+      if (completed) {
+        return;
+      }
 
-      completed = true;
-      resetSubmitState();
-
-      if (data.success) {
-        clearStudentFormDetails();
-
-        openSuccessModal(
-          data.message || 'ID card details submitted successfully. The ID card PDF and PNG files will be sent to the student email soon.',
-          data.verificationUrl || ''
-        );
-
-        showStatus('Success. Details submitted. ID card will be emailed soon.', 'success');
-        window.scrollTo({ top: 0, behavior: 'smooth' });
-      } else {
+      if (!data.success) {
+        completed = true;
+        resetSubmitState();
+        clearFormAfterSuccessClose = false;
         showStatus('Error: ' + (data.message || 'Submission failed.'), 'error');
       }
     });
@@ -1423,7 +1424,7 @@
 
       completed = false;
       submitBtn.disabled = true;
-      submitBtn.textContent = 'Generating ID Card...';
+      submitBtn.textContent = 'Submitting...';
       showStatus('Submitting details. Please wait...', 'success');
 
       compressImageFile(photoFile, 480, 620, 0.72)
@@ -1449,37 +1450,24 @@
 
           form.submit();
 
-          // Do NOT assume success here. Wait for the real result posted back
-          // from doPost() via window.postMessage. The backend copies a Slides
-          // template, replaces text/images, exports a PDF and two PNGs, then
-          // sends an email — this routinely takes 30-90+ seconds, especially
-          // on a cold start. So we give generous, escalating "still working"
-          // messages instead of declaring failure early. Importantly, none of
-          // these timers ever set `completed = true` on their own — only a
-          // real postMessage result (success or failure) does that, so a
-          // message that arrives late is still honored correctly.
-          longWaitTimer = setTimeout(function () {
+          // Show immediate confirmation after the form is posted.
+          // Apps Script will continue generating the ID card and sending email.
+          // If the backend returns an error before this timer, the error is shown instead.
+          setTimeout(function () {
             if (!completed) {
-              showStatus('Still generating your ID card. This can take up to a couple of minutes — please keep this tab open.', 'success');
-            }
-          }, 8000);
+              completed = true;
+              resetSubmitState();
 
-          secondWaitTimer = setTimeout(function () {
-            if (!completed) {
-              showStatus('Still working on it — creating the PDF and image files takes a little while. Please don\'t close this tab.', 'success');
-            }
-          }, 40000);
+              clearFormAfterSuccessClose = true;
 
-          // Only as a last resort: if we still haven't heard back after a
-          // long wait, tell the student their submission is likely still
-          // processing (not failed) and to check email shortly. We keep the
-          // submit button disabled and keep listening — if the real
-          // postMessage arrives after this, it still overrides this message.
-          hardTimeoutTimer = setTimeout(function () {
-            if (!completed) {
-              showStatus('This is taking longer than expected. Your details were submitted and the ID card may still be generating — please check your email in a few minutes. If nothing arrives after 10 minutes, contact the college office.', 'success');
+              openSuccessModal(
+                'ID card details submitted successfully. The ID card PDF and PNG files will be sent to the student email soon.',
+                ''
+              );
+
+              window.scrollTo({ top: 0, behavior: 'smooth' });
             }
-          }, 100000);
+          }, 700);
         })
         .catch(function () {
           resetSubmitState();
