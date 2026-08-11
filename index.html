@@ -1347,6 +1347,8 @@
       submitBtn.textContent = 'Submit & Generate ID Card';
       if (longWaitTimer) clearTimeout(longWaitTimer);
       if (hardTimeoutTimer) clearTimeout(hardTimeoutTimer);
+      longWaitTimer = null;
+      hardTimeoutTimer = null;
     }
 
     window.addEventListener('message', function (event) {
@@ -1365,8 +1367,8 @@
         clearStudentFormDetails();
 
         openSuccessModal(
-          'ID card details submitted successfully. The ID card PDF and PNG files will be sent to the student email soon.',
-          ''
+          data.message || 'ID card details submitted successfully. The ID card PDF and PNG files will be sent to the student email soon.',
+          data.verificationUrl || ''
         );
 
         showStatus('Success. Details submitted. ID card will be emailed soon.', 'success');
@@ -1413,6 +1415,9 @@
         return;
       }
 
+      // Clear any leftover timers from a previous attempt before starting a new one.
+      resetSubmitState();
+
       completed = false;
       submitBtn.disabled = true;
       submitBtn.textContent = 'Generating ID Card...';
@@ -1441,23 +1446,26 @@
 
           form.submit();
 
-          // Show immediate confirmation to the student.
-          // The backend continues generating and emailing the ID card.
-          setTimeout(function () {
+          // Do NOT assume success here. Wait for the real result posted back
+          // from doPost() via window.postMessage. If it's taking a while,
+          // let the student know generation is still in progress rather than
+          // declaring success before we actually know the outcome.
+          longWaitTimer = setTimeout(function () {
+            if (!completed) {
+              showStatus('Still generating your ID card. This can take a bit longer — please keep this tab open.', 'success');
+            }
+          }, 4000);
+
+          // If we never hear back at all (network hiccup, Apps Script timeout,
+          // etc.), tell the student to check email manually instead of
+          // silently failing or falsely declaring success.
+          hardTimeoutTimer = setTimeout(function () {
             if (!completed) {
               completed = true;
               resetSubmitState();
-
-              clearStudentFormDetails();
-
-              openSuccessModal(
-                'ID card details submitted successfully. The ID card PDF and PNG files will be sent to the student email soon.',
-                ''
-              );
-
-              window.scrollTo({ top: 0, behavior: 'smooth' });
+              showStatus('We could not confirm submission status. Please check your email in a few minutes, or contact the office if nothing arrives.', 'error');
             }
-          }, 700);
+          }, 30000);
         })
         .catch(function () {
           resetSubmitState();
