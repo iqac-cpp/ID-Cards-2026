@@ -785,6 +785,7 @@
     let signatureScrollY = 0;
     let completed = false;
     let longWaitTimer = null;
+    let secondWaitTimer = null;
     let hardTimeoutTimer = null;
 
     const allowedGroups = [
@@ -1346,8 +1347,10 @@
       submitBtn.disabled = false;
       submitBtn.textContent = 'Submit & Generate ID Card';
       if (longWaitTimer) clearTimeout(longWaitTimer);
+      if (secondWaitTimer) clearTimeout(secondWaitTimer);
       if (hardTimeoutTimer) clearTimeout(hardTimeoutTimer);
       longWaitTimer = null;
+      secondWaitTimer = null;
       hardTimeoutTimer = null;
     }
 
@@ -1447,25 +1450,36 @@
           form.submit();
 
           // Do NOT assume success here. Wait for the real result posted back
-          // from doPost() via window.postMessage. If it's taking a while,
-          // let the student know generation is still in progress rather than
-          // declaring success before we actually know the outcome.
+          // from doPost() via window.postMessage. The backend copies a Slides
+          // template, replaces text/images, exports a PDF and two PNGs, then
+          // sends an email — this routinely takes 30-90+ seconds, especially
+          // on a cold start. So we give generous, escalating "still working"
+          // messages instead of declaring failure early. Importantly, none of
+          // these timers ever set `completed = true` on their own — only a
+          // real postMessage result (success or failure) does that, so a
+          // message that arrives late is still honored correctly.
           longWaitTimer = setTimeout(function () {
             if (!completed) {
-              showStatus('Still generating your ID card. This can take a bit longer — please keep this tab open.', 'success');
+              showStatus('Still generating your ID card. This can take up to a couple of minutes — please keep this tab open.', 'success');
             }
-          }, 4000);
+          }, 8000);
 
-          // If we never hear back at all (network hiccup, Apps Script timeout,
-          // etc.), tell the student to check email manually instead of
-          // silently failing or falsely declaring success.
+          secondWaitTimer = setTimeout(function () {
+            if (!completed) {
+              showStatus('Still working on it — creating the PDF and image files takes a little while. Please don\'t close this tab.', 'success');
+            }
+          }, 40000);
+
+          // Only as a last resort: if we still haven't heard back after a
+          // long wait, tell the student their submission is likely still
+          // processing (not failed) and to check email shortly. We keep the
+          // submit button disabled and keep listening — if the real
+          // postMessage arrives after this, it still overrides this message.
           hardTimeoutTimer = setTimeout(function () {
             if (!completed) {
-              completed = true;
-              resetSubmitState();
-              showStatus('We could not confirm submission status. Please check your email in a few minutes, or contact the office if nothing arrives.', 'error');
+              showStatus('This is taking longer than expected. Your details were submitted and the ID card may still be generating — please check your email in a few minutes. If nothing arrives after 10 minutes, contact the college office.', 'success');
             }
-          }, 30000);
+          }, 100000);
         })
         .catch(function () {
           resetSubmitState();
