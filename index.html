@@ -787,6 +787,7 @@
     let longWaitTimer = null;
     let secondWaitTimer = null;
     let hardTimeoutTimer = null;
+    let successPopupTimer = null;
     let clearFormAfterSuccessClose = false;
 
     const allowedGroups = [
@@ -1356,9 +1357,11 @@
       if (longWaitTimer) clearTimeout(longWaitTimer);
       if (secondWaitTimer) clearTimeout(secondWaitTimer);
       if (hardTimeoutTimer) clearTimeout(hardTimeoutTimer);
+      if (successPopupTimer) clearTimeout(successPopupTimer);
       longWaitTimer = null;
       secondWaitTimer = null;
       hardTimeoutTimer = null;
+      successPopupTimer = null;
     }
 
     window.addEventListener('message', function (event) {
@@ -1368,16 +1371,22 @@
         return;
       }
 
-      // If the immediate success popup is already shown, do not change the UI.
-      // The backend may finish later after creating PDF/PNG and sending email.
-      if (completed) {
-        return;
-      }
+      if (completed) return;
 
-      if (!data.success) {
-        completed = true;
-        resetSubmitState();
-        clearFormAfterSuccessClose = false;
+      completed = true;
+      resetSubmitState();
+
+      if (data.success) {
+        clearFormAfterSuccessClose = true;
+
+        openSuccessModal(
+          'ID card details submitted successfully. The ID card PDF and PNG files will be sent to the student email soon.',
+          ''
+        );
+
+        hideStatus();
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+      } else {
         showStatus('Error: ' + (data.message || 'Submission failed.'), 'error');
       }
     });
@@ -1424,7 +1433,7 @@
 
       completed = false;
       submitBtn.disabled = true;
-      submitBtn.textContent = 'Submitting...';
+      submitBtn.textContent = 'Generating ID Card...';
       showStatus('Submitting details. Please wait...', 'success');
 
       compressImageFile(photoFile, 480, 620, 0.72)
@@ -1450,10 +1459,9 @@
 
           form.submit();
 
-          // Show immediate confirmation after the form is posted.
-          // Apps Script will continue generating the ID card and sending email.
-          // If the backend returns an error before this timer, the error is shown instead.
-          setTimeout(function () {
+          // Immediate confirmation for the student.
+          // Apps Script continues generating and emailing the ID card in the hidden frame.
+          successPopupTimer = setTimeout(function () {
             if (!completed) {
               completed = true;
               resetSubmitState();
@@ -1465,6 +1473,7 @@
                 ''
               );
 
+              hideStatus();
               window.scrollTo({ top: 0, behavior: 'smooth' });
             }
           }, 700);
