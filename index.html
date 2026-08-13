@@ -650,8 +650,8 @@
 
         <div class="field">
           <label for="oamdc">OAMDC Number <span class="required">*</span></label>
-          <input type="text" id="oamdc" minlength="5" maxlength="40" placeholder="Enter OAMDC Number" required>
-          <div class="hint">Use letters, numbers, slash or hyphen only.</div>
+          <input type="text" id="oamdc" maxlength="12" placeholder="Example: OAMDC0048069" required>
+          <div class="hint">Enter exactly in this format: OAMDC followed by 7 digits. Example: OAMDC0048069</div>
         </div>
 
         <div class="field">
@@ -819,8 +819,14 @@
 
     function cleanOamdcInput() {
       const input = document.getElementById('oamdc');
+
       input.addEventListener('input', function () {
-        input.value = input.value.replace(/[^A-Za-z0-9/-]/g, '').slice(0, 40);
+        const raw = input.value.toUpperCase().replace(/[^A-Z0-9]/g, '');
+        const digits = raw.startsWith('OAMDC')
+          ? raw.slice(5).replace(/\D/g, '')
+          : raw.replace(/\D/g, '');
+
+        input.value = digits ? 'OAMDC' + digits.slice(0, 7) : '';
       });
     }
 
@@ -869,7 +875,7 @@
       const father = document.getElementById('father').value.trim();
       const abcId = document.getElementById('abcId').value.trim();
       const dob = document.getElementById('dob').value;
-      const oamdc = document.getElementById('oamdc').value.trim();
+      const oamdc = document.getElementById('oamdc').value.trim().toUpperCase();
       const email = document.getElementById('email').value.trim();
       const address = document.getElementById('address').value.trim();
       const pin = document.getElementById('pin').value.trim();
@@ -906,8 +912,8 @@
         errors.push('Date of Birth must make the student age between 14 and 40 years.');
       }
 
-      if (!/^[A-Za-z0-9/-]{5,40}$/.test(oamdc)) {
-        errors.push('OAMDC Number must be 5 to 40 characters. Use letters, numbers, slash or hyphen only.');
+      if (!/^OAMDC[0-9]{7}$/.test(oamdc)) {
+        errors.push('OAMDC Number must be in this format: OAMDC followed by 7 digits. Example: OAMDC0048069');
       }
 
       if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
@@ -1447,7 +1453,7 @@
             father: document.getElementById('father').value.trim(),
             abcId: document.getElementById('abcId').value.trim(),
             dob: document.getElementById('dob').value,
-            oamdc: document.getElementById('oamdc').value.trim(),
+            oamdc: document.getElementById('oamdc').value.trim().toUpperCase(),
             email: document.getElementById('email').value.trim(),
             address: document.getElementById('address').value.trim(),
             pin: document.getElementById('pin').value.trim(),
