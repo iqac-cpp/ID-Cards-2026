@@ -615,6 +615,7 @@
             <option value="B.Sc Chemistry (Major)">B.Sc Chemistry (Major)</option>
             <option value="B.Sc Computer Science (Major)">B.Sc Computer Science (Major)</option>
             <option value="B.Sc Zoology (Major)">B.Sc Zoology (Major)</option>
+            <option value="M.Sc Organic Chemistry">M.Sc Organic Chemistry</option>
           </select>
         </div>
 
@@ -625,10 +626,28 @@
         </div>
 
         <div class="field">
-          <label for="year">Academic Year <span class="required">*</span></label>
-          <input type="text" id="year" value="2025-26" readonly required>
-          <div class="hint">Academic year is fixed for this batch.</div>
+          <label for="studyYear">Year of Study <span class="required">*</span></label>
+          <select id="studyYear" required>
+            <option value="">Select Year of Study</option>
+            <option value="I Year">I Year</option>
+            <option value="II Year">II Year</option>
+            <option value="III Year">III Year</option>
+          </select>
+          <div class="hint">Academic Year and Valid Upto will be filled automatically.</div>
         </div>
+
+        <div class="field">
+          <label for="year">Academic Year <span class="required">*</span></label>
+          <input type="text" id="year" value="" placeholder="Auto-filled from Year of Study" readonly required>
+          <div class="hint">I Year = 2026-27, II Year = 2025-26, III Year = 2024-25.</div>
+        </div>
+
+        <div class="field">
+          <label for="validUpto">Valid Upto</label>
+          <input type="text" id="validUpto" value="" placeholder="Auto-filled after Group and Year selection" readonly>
+          <div class="hint">B.Sc/B.Com = 3 years duration; M.Sc = 2 years duration.</div>
+        </div>
+
 
         <div class="field">
           <label for="father">Father Name <span class="required">*</span></label>
@@ -791,14 +810,41 @@
     let clearFormAfterSuccessClose = false;
 
     const allowedGroups = [
-    'B.Sc Political Science (Major)',
-    'B.Com Computer Applications (Major)',
-    'B.Sc Mathematics (Major)',
-    'B.Sc Physics (Major)',
-    'B.Sc Chemistry (Major)',
-    'B.Sc Computer Science (Major)',
-    'B.Sc Zoology (Major)'
-  ];
+      'B.Sc Political Science (Major)',
+      'B.Com Computer Applications (Major)',
+      'B.Sc Mathematics (Major)',
+      'B.Sc Physics (Major)',
+      'B.Sc Chemistry (Major)',
+      'B.Sc Computer Science (Major)',
+      'B.Sc Zoology (Major)',
+      'M.Sc Organic Chemistry'
+    ];
+
+    const academicYearByStudyYear = {
+      'I Year': '2026-27',
+      'II Year': '2025-26',
+      'III Year': '2024-25'
+    };
+
+    function getCourseDurationYears(group) {
+      return group === 'M.Sc Organic Chemistry' ? 2 : 3;
+    }
+
+    function getValidUpto(group, academicYear, studyYear) {
+      if (!group || !academicYear || !studyYear) return '';
+
+      if (group === 'M.Sc Organic Chemistry' && studyYear === 'III Year') {
+        return '';
+      }
+
+      const match = academicYear.match(/^([0-9]{4})-[0-9]{2}$/);
+      if (!match) return '';
+
+      const startYear = Number(match[1]);
+      const validUptoYear = startYear + getCourseDurationYears(group);
+
+      return 'April ' + validUptoYear;
+    }
 
     /*********************************
      * STRICT INPUT CLEANING
@@ -838,6 +884,42 @@
     keepOnlyNameChars('father');
     cleanOamdcInput();
 
+    const groupInput = document.getElementById('group');
+    const studyYearInput = document.getElementById('studyYear');
+    const academicYearInput = document.getElementById('year');
+    const validUptoInput = document.getElementById('validUpto');
+
+    function refreshStudyYearOptions() {
+      const selectedGroup = groupInput.value;
+      const selectedStudyYear = studyYearInput.value;
+
+      Array.from(studyYearInput.options).forEach(function (option) {
+        if (option.value === 'III Year' && selectedGroup === 'M.Sc Organic Chemistry') {
+          option.disabled = true;
+        } else {
+          option.disabled = false;
+        }
+      });
+
+      if (selectedGroup === 'M.Sc Organic Chemistry' && selectedStudyYear === 'III Year') {
+        studyYearInput.value = '';
+      }
+    }
+
+    function updateAcademicYearAndValidity() {
+      refreshStudyYearOptions();
+
+      academicYearInput.value = academicYearByStudyYear[studyYearInput.value] || '';
+      validUptoInput.value = getValidUpto(
+        groupInput.value,
+        academicYearInput.value,
+        studyYearInput.value
+      );
+    }
+
+    groupInput.addEventListener('change', updateAcademicYearAndValidity);
+    studyYearInput.addEventListener('change', updateAcademicYearAndValidity);
+
     /*********************************
      * DOB LIMITS
      *********************************/
@@ -870,6 +952,7 @@
       const name = document.getElementById('name').value.trim();
       const admnNo = document.getElementById('admnNo').value.trim();
       const group = document.getElementById('group').value.trim();
+      const studyYear = document.getElementById('studyYear').value.trim();
       const contact = document.getElementById('contact').value.trim();
       const year = document.getElementById('year').value.trim();
       const father = document.getElementById('father').value.trim();
@@ -896,8 +979,16 @@
         errors.push('Contact Number must be exactly 10 digits and start with 6, 7, 8, or 9.');
       }
 
-      if (year !== '2025-26') {
-        errors.push('Academic Year must be 2025-26.');
+      if (!academicYearByStudyYear[studyYear]) {
+        errors.push('Please select Year of Study.');
+      }
+
+      if (group === 'M.Sc Organic Chemistry' && studyYear === 'III Year') {
+        errors.push('M.Sc Organic Chemistry is a 2-year course. III Year is not allowed.');
+      }
+
+      if (academicYearByStudyYear[studyYear] && year !== academicYearByStudyYear[studyYear]) {
+        errors.push('Academic Year must match the selected Year of Study.');
       }
 
       if (!/^[A-Za-z.\s]{2,80}$/.test(father)) {
@@ -1298,7 +1389,8 @@
     function clearStudentFormDetails() {
       form.reset();
 
-      document.getElementById('year').value = '2025-26';
+      document.getElementById('year').value = '';
+      document.getElementById('validUpto').value = '';
 
       photoInput.value = '';
       photoPreview.removeAttribute('src');
@@ -1448,6 +1540,8 @@
             name: document.getElementById('name').value.trim(),
             admnNo: document.getElementById('admnNo').value.trim(),
             group: document.getElementById('group').value.trim(),
+            studyYear: document.getElementById('studyYear').value.trim(),
+            validUpto: document.getElementById('validUpto').value.trim(),
             contact: document.getElementById('contact').value.trim(),
             year: document.getElementById('year').value.trim(),
             father: document.getElementById('father').value.trim(),
