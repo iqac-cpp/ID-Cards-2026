@@ -668,9 +668,9 @@
         </div>
 
         <div class="field">
-          <label for="oamdc">OAMDC Number <span class="required">*</span></label>
-          <input type="text" id="oamdc" maxlength="12" placeholder="Example: OAMDC0048069" required>
-          <div class="hint">Enter exactly in this format: OAMDC followed by 7 digits. Example: OAMDC0048069</div>
+          <label for="oamdc">OAMDC Number/Student ID <span class="required">*</span></label>
+          <input type="text" id="oamdc" maxlength="12" placeholder="Select Group and Year first" required>
+          <div class="hint" id="studentIdHint">Select Group and Year of Study first. Then enter the correct OAMDC Number/Student ID.</div>
         </div>
 
         <div class="field">
@@ -863,17 +863,108 @@
       });
     }
 
-    function cleanOamdcInput() {
-      const input = document.getElementById('oamdc');
+    function getAcademicStartYear(academicYear) {
+      const match = String(academicYear || '').match(/^([0-9]{4})-[0-9]{2}$/);
+      return match ? Number(match[1]) : null;
+    }
 
-      input.addEventListener('input', function () {
-        const raw = input.value.toUpperCase().replace(/[^A-Z0-9]/g, '');
+    function getStudentIdRule(group, academicYear) {
+      if (group === 'M.Sc Organic Chemistry') {
+        return {
+          type: 'MSC',
+          maxLength: 12,
+          placeholder: 'Example: 202611780261',
+          hint: 'For M.Sc students, enter exactly 12 digits. Example: 202611780261',
+          error: 'For M.Sc Organic Chemistry, Student ID must be exactly 12 digits. Example: 202611780261',
+          pattern: /^[0-9]{12}$/
+        };
+      }
+
+      const startYear = getAcademicStartYear(academicYear);
+
+      if (!group || !startYear) {
+        return {
+          type: '',
+          maxLength: 12,
+          placeholder: 'Select Group and Year first',
+          hint: 'Select Group and Year of Study first. Then enter the correct OAMDC Number/Student ID.',
+          error: 'Please select Group and Year of Study before entering OAMDC Number/Student ID.',
+          pattern: /^$/
+        };
+      }
+
+      if (startYear >= 2026) {
+        return {
+          type: 'CAP',
+          maxLength: 11,
+          placeholder: 'Example: CAP00069035',
+          hint: 'For degree admissions from Academic Year 2026-27 onwards, enter CAP followed by 8 digits. Example: CAP00069035',
+          error: 'For degree admissions from Academic Year 2026-27 onwards, Student ID must be CAP followed by 8 digits. Example: CAP00069035',
+          pattern: /^CAP[0-9]{8}$/
+        };
+      }
+
+      return {
+        type: 'OAMDC',
+        maxLength: 12,
+        placeholder: 'Example: OAMDC0048069',
+        hint: 'For old degree admissions before Academic Year 2026-27, enter OAMDC followed by 7 digits. Example: OAMDC0048069',
+        error: 'For old degree admissions before Academic Year 2026-27, OAMDC Number must be OAMDC followed by 7 digits. Example: OAMDC0048069',
+        pattern: /^OAMDC[0-9]{7}$/
+      };
+    }
+
+    function cleanStudentIdValue() {
+      const input = document.getElementById('oamdc');
+      const group = document.getElementById('group').value.trim();
+      const academicYear = document.getElementById('year').value.trim();
+      const rule = getStudentIdRule(group, academicYear);
+
+      let raw = input.value.toUpperCase().replace(/[^A-Z0-9]/g, '');
+
+      if (rule.type === 'MSC') {
+        input.value = raw.replace(/\D/g, '').slice(0, 12);
+        return;
+      }
+
+      if (rule.type === 'CAP') {
+        const digits = raw.startsWith('CAP')
+          ? raw.slice(3).replace(/\D/g, '')
+          : raw.replace(/\D/g, '');
+
+        input.value = digits ? 'CAP' + digits.slice(0, 8) : '';
+        return;
+      }
+
+      if (rule.type === 'OAMDC') {
         const digits = raw.startsWith('OAMDC')
           ? raw.slice(5).replace(/\D/g, '')
           : raw.replace(/\D/g, '');
 
         input.value = digits ? 'OAMDC' + digits.slice(0, 7) : '';
-      });
+        return;
+      }
+
+      input.value = raw.slice(0, 12);
+    }
+
+    function updateStudentIdHintAndValue() {
+      const input = document.getElementById('oamdc');
+      const hint = document.getElementById('studentIdHint');
+      const group = document.getElementById('group').value.trim();
+      const academicYear = document.getElementById('year').value.trim();
+      const rule = getStudentIdRule(group, academicYear);
+
+      input.maxLength = rule.maxLength;
+      input.placeholder = rule.placeholder;
+      hint.textContent = rule.hint;
+
+      cleanStudentIdValue();
+    }
+
+    function cleanOamdcInput() {
+      const input = document.getElementById('oamdc');
+      input.addEventListener('input', cleanStudentIdValue);
     }
 
     keepOnlyDigits('admnNo', 4);
@@ -915,6 +1006,8 @@
         academicYearInput.value,
         studyYearInput.value
       );
+
+      updateStudentIdHintAndValue();
     }
 
     groupInput.addEventListener('change', updateAcademicYearAndValidity);
@@ -1003,8 +1096,10 @@
         errors.push('Date of Birth must make the student age between 14 and 40 years.');
       }
 
-      if (!/^OAMDC[0-9]{7}$/.test(oamdc)) {
-        errors.push('OAMDC Number must be in this format: OAMDC followed by 7 digits. Example: OAMDC0048069');
+      const studentIdRule = getStudentIdRule(group, year);
+
+      if (!studentIdRule.pattern.test(oamdc)) {
+        errors.push(studentIdRule.error);
       }
 
       if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
@@ -1391,6 +1486,7 @@
 
       document.getElementById('year').value = '';
       document.getElementById('validUpto').value = '';
+      updateStudentIdHintAndValue();
 
       photoInput.value = '';
       photoPreview.removeAttribute('src');
