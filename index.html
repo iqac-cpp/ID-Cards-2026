@@ -878,13 +878,13 @@
     }
 
     function getStudentIdRule(group, academicYear) {
-      if (group === 'M.Sc Organic Chemistry') {
+      if (group === 'M.Sc Organic Chemistry' || group === 'M.Sc Computer Science') {
         return {
           type: 'MSC',
           maxLength: 12,
           placeholder: 'Example: 202611780261',
           hint: 'For M.Sc students, enter exactly 12 digits. Example: 202611780261',
-          error: 'For M.Sc Organic Chemistry, Student ID must be exactly 12 digits. Example: 202611780261',
+          error: 'For M.Sc students, Student ID must be exactly 12 digits. Example: 202611780261',
           pattern: /^[0-9]{12}$/
         };
       }
@@ -1089,8 +1089,12 @@
         errors.push('Please select Year of Study.');
       }
 
-      if (group === 'M.Sc Organic Chemistry' && studyYear === 'III Year') {
-        errors.push('M.Sc Organic Chemistry is a 2-year course. III Year is not allowed.');
+      if (
+        (group === 'M.Sc Organic Chemistry' ||
+         group === 'M.Sc Computer Science') &&
+        studyYear === 'III Year'
+      ) {
+        errors.push(group + ' is a 2-year course. III Year is not allowed.');
       }
 
       if (academicYearByStudyYear[studyYear] && year !== academicYearByStudyYear[studyYear]) {
