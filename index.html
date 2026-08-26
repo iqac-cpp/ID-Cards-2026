@@ -329,6 +329,13 @@
       border: 1px solid #fda29b;
     }
 
+    .status.info {
+      display: block;
+      color: #174a78;
+      background: #eff8ff;
+      border: 1px solid #b2ddff;
+    }
+
     .success-card {
       display: none;
       text-align: center;
@@ -575,7 +582,7 @@
       <p>Submit correct details, photo and signature for ID card generation.</p>
     </section>
 
-    <div id="statusBox" class="status"></div>
+    <div id="statusBox" class="status" role="status" aria-live="polite"></div>
 
     <section id="successCard" class="success-card">
       <div class="success-icon">✓</div>
@@ -702,7 +709,7 @@
 
       <div class="section-title">Student Signature</div>
 
-      <div id="signatureMessage" class="signature-message"></div>
+      <div id="signatureMessage" class="signature-message" role="status" aria-live="polite"></div>
 
       <div class="field" id="signatureField">
         <label>Signature <span class="required">*</span></label>
@@ -804,10 +811,11 @@
     let lastY = 0;
     let signatureScrollY = 0;
     let completed = false;
-    let longWaitTimer = null;
-    let secondWaitTimer = null;
-    let hardTimeoutTimer = null;
-    let successPopupTimer = null;
+    let submitting = false;
+    let activeRequestId = '';
+    let submitTimeoutId = null;
+    let statusPollTimerId = null;
+    let statusPollScript = null;
     let clearFormAfterSuccessClose = false;
 
     const allowedGroups = [
@@ -1258,10 +1266,30 @@
     function resizeCanvas() {
       const ratio = Math.max(window.devicePixelRatio || 1, 1);
       const rect = canvas.getBoundingClientRect();
-      const oldSigned = signed;
+      const newWidth = Math.max(1, Math.floor(rect.width * ratio));
+      const newHeight = Math.max(1, Math.floor(rect.height * ratio));
 
-      canvas.width = Math.floor(rect.width * ratio);
-      canvas.height = Math.floor(rect.height * ratio);
+      let backupCanvas = null;
+      if (signed && canvas.width > 0 && canvas.height > 0) {
+        backupCanvas = document.createElement('canvas');
+        backupCanvas.width = canvas.width;
+        backupCanvas.height = canvas.height;
+        backupCanvas.getContext('2d').drawImage(canvas, 0, 0);
+      }
+
+      if (canvas.width === newWidth && canvas.height === newHeight) return;
+
+      canvas.width = newWidth;
+      canvas.height = newHeight;
+      ctx.setTransform(1, 0, 0, 1, 0, 0);
+
+      if (backupCanvas) {
+        ctx.drawImage(
+          backupCanvas,
+          0, 0, backupCanvas.width, backupCanvas.height,
+          0, 0, canvas.width, canvas.height
+        );
+      }
 
       ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
       ctx.lineCap = 'round';
@@ -1269,7 +1297,7 @@
       ctx.lineWidth = 2.7;
       ctx.strokeStyle = '#111827';
 
-      if (!oldSigned) clearSignature();
+      if (!backupCanvas && !signed) clearSignature();
     }
 
     function getScrollY() {
@@ -1542,6 +1570,8 @@
 
     /*********************************
      * GITHUB TO APPS SCRIPT SUBMISSION
+     * Uses a unique Request ID + JSONP status polling.
+     * This is the same reliable completion logic used by the Staff ID form.
      *********************************/
     function setHiddenField(name, value) {
       let input = hiddenPayload.querySelector('input[name="' + name + '"]');
@@ -1556,54 +1586,126 @@
 
     function setHiddenPayload(payload) {
       hiddenPayload.innerHTML = '';
-
       Object.keys(payload).forEach(function (key) {
         setHiddenField(key, payload[key]);
       });
     }
 
     function resetSubmitState() {
+      submitting = false;
       submitBtn.disabled = false;
       submitBtn.textContent = 'Submit & Generate ID Card';
-      if (longWaitTimer) clearTimeout(longWaitTimer);
-      if (secondWaitTimer) clearTimeout(secondWaitTimer);
-      if (hardTimeoutTimer) clearTimeout(hardTimeoutTimer);
-      if (successPopupTimer) clearTimeout(successPopupTimer);
-      longWaitTimer = null;
-      secondWaitTimer = null;
-      hardTimeoutTimer = null;
-      successPopupTimer = null;
     }
 
-    window.addEventListener('message', function (event) {
-      const data = event.data;
+    function clearSubmitTimeout() {
+      if (submitTimeoutId) {
+        clearTimeout(submitTimeoutId);
+        submitTimeoutId = null;
+      }
+    }
 
-      if (!data || data.source !== 'GDC_ID_CARD_BACKEND') {
-        return;
+    function createRequestId() {
+      if (window.crypto && typeof window.crypto.randomUUID === 'function') {
+        return window.crypto.randomUUID();
+      }
+      return Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 12);
+    }
+
+    function clearStatusPolling() {
+      if (statusPollTimerId) {
+        clearTimeout(statusPollTimerId);
+        statusPollTimerId = null;
       }
 
+      if (statusPollScript && statusPollScript.parentNode) {
+        statusPollScript.parentNode.removeChild(statusPollScript);
+      }
+      statusPollScript = null;
+    }
+
+    function finishSubmission(data) {
+      if (!data || data.source !== 'GDC_ID_CARD_BACKEND') return;
+      if (!activeRequestId || String(data.requestId || '') !== String(activeRequestId)) return;
+      if (data.state === 'processing' || data.success === null) return;
       if (completed) return;
 
       completed = true;
+      clearSubmitTimeout();
+      clearStatusPolling();
       resetSubmitState();
+      activeRequestId = '';
 
       if (data.success) {
         clearFormAfterSuccessClose = true;
-
         openSuccessModal(
-          'ID card details submitted successfully. The ID card PDF and PNG files will be sent to the student email soon.',
-          ''
+          data.message || 'Student ID card generated successfully.',
+          data.verificationUrl || ''
         );
-
         hideStatus();
         window.scrollTo({ top: 0, behavior: 'smooth' });
-      } else {
-        showStatus('Error: ' + (data.message || 'Submission failed.'), 'error');
+        return;
       }
+
+      showStatus('Error: ' + (data.message || 'Submission failed.'), 'error');
+    }
+
+    // Fast path: accept the iframe postMessage whenever Google delivers it.
+    window.addEventListener('message', function (event) {
+      finishSubmission(event.data);
     });
+
+    // Reliable path: JSONP status polling avoids cross-origin iframe/CORS issues.
+    window.__gdcStudentStatusCallback = function (data) {
+      if (!submitting || completed) return;
+      finishSubmission(data);
+
+      if (!completed && submitting) {
+        statusPollTimerId = setTimeout(pollSubmissionStatus, 1500);
+      }
+    };
+
+    function pollSubmissionStatus() {
+      if (!submitting || completed || !activeRequestId) return;
+
+      if (statusPollScript && statusPollScript.parentNode) {
+        statusPollScript.parentNode.removeChild(statusPollScript);
+      }
+
+      const separator = WEB_APP_URL.indexOf('?') === -1 ? '?' : '&';
+      const url =
+        WEB_APP_URL +
+        separator +
+        'status=1&requestId=' +
+        encodeURIComponent(activeRequestId) +
+        '&callback=__gdcStudentStatusCallback&_=' +
+        Date.now();
+
+      const script = document.createElement('script');
+      statusPollScript = script;
+      script.src = url;
+      script.async = true;
+
+      script.onload = function () {
+        if (script.parentNode) script.parentNode.removeChild(script);
+        if (statusPollScript === script) statusPollScript = null;
+      };
+
+      script.onerror = function () {
+        if (script.parentNode) script.parentNode.removeChild(script);
+        if (statusPollScript === script) statusPollScript = null;
+
+        if (!completed && submitting) {
+          statusPollTimerId = setTimeout(pollSubmissionStatus, 2500);
+        }
+      };
+
+      document.head.appendChild(script);
+    }
 
     form.addEventListener('submit', function (e) {
       e.preventDefault();
+      if (submitting) return;
+
       hideStatus();
 
       const validationErrors = validateFormFields();
@@ -1639,17 +1741,17 @@
         return;
       }
 
-      // Clear any leftover timers from a previous attempt before starting a new one.
-      resetSubmitState();
-
       completed = false;
+      submitting = true;
+      activeRequestId = createRequestId();
       submitBtn.disabled = true;
       submitBtn.textContent = 'Generating ID Card...';
-      showStatus('Submitting details. Please wait...', 'success');
+      showStatus('Submitting details and generating the ID card. Keep this page open.', 'info');
 
       compressImageFile(photoFile, 480, 620, 0.72)
         .then(function (compressedPhotoBase64) {
           const payload = {
+            requestId: activeRequestId,
             name: document.getElementById('name').value.trim(),
             admnNo: document.getElementById('admnNo').value.trim(),
             group: document.getElementById('group').value.trim(),
@@ -1669,32 +1771,39 @@
           };
 
           setHiddenPayload(payload);
+          HTMLFormElement.prototype.submit.call(form);
 
-          form.submit();
+          clearStatusPolling();
+          statusPollTimerId = setTimeout(pollSubmissionStatus, 1000);
 
-          // Immediate confirmation for the student.
-          // Apps Script continues generating and emailing the ID card in the hidden frame.
-          successPopupTimer = setTimeout(function () {
-            if (!completed) {
-              completed = true;
-              resetSubmitState();
+          clearSubmitTimeout();
+          submitTimeoutId = setTimeout(function () {
+            if (completed) return;
 
-              clearFormAfterSuccessClose = true;
-
-              openSuccessModal(
-                'ID card details submitted successfully. The ID card PDF and PNG files will be sent to the student email soon.',
-                ''
-              );
-
-              hideStatus();
-              window.scrollTo({ top: 0, behavior: 'smooth' });
-            }
-          }, 700);
+            completed = true;
+            activeRequestId = '';
+            clearStatusPolling();
+            resetSubmitState();
+            showStatus(
+              'No confirmation was received from the server. Before submitting again, check the student email or contact the college office to confirm whether the ID card was already created.',
+              'error'
+            );
+          }, 300000);
         })
         .catch(function () {
+          completed = true;
+          activeRequestId = '';
+          clearSubmitTimeout();
+          clearStatusPolling();
           resetSubmitState();
           showStatus('Photo processing failed. Please upload a clear JPG or PNG photo.', 'error');
         });
+    });
+
+    window.addEventListener('beforeunload', function (event) {
+      if (!submitting) return;
+      event.preventDefault();
+      event.returnValue = '';
     });
 
     /*********************************
